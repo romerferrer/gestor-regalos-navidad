@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Icono from '../componentes/Icono'
 import PantallaCarga from '../componentes/PantallaCarga'
 import { useSesion } from '../supabase/useSesion'
@@ -22,6 +22,7 @@ function mensajeDelError(error) {
 
 export default function Login() {
   const navegar = useNavigate()
+  const ubicacion = useLocation()
   const {
     usuario,
     rol,
@@ -96,6 +97,15 @@ export default function Login() {
           </h1>
           <p className="mt-1 text-sm font-medium text-red-700">San Joaquín</p>
         </div>
+
+        {ubicacion.state?.claveActualizada && (
+          <p
+            role="status"
+            className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+          >
+            Contraseña actualizada correctamente. Ingresa con tu nueva contraseña.
+          </p>
+        )}
 
         <form
           onSubmit={manejarEnvio}

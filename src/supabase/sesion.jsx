@@ -33,14 +33,14 @@ export function SesionProvider({ children }) {
   const [cargando, setCargando] = useState(true)
   const [errorPerfil, setErrorPerfil] = useState(null)
 
-  const sincronizar = useCallback(async (sesion) => {
-    const usuarioActual = sesion?.user ?? null
+  const sincronizar = useCallback(async (sesion, usuarioForzado = null) => {
+    const usuarioActual = usuarioForzado ?? sesion?.user ?? null
     setUsuario(usuarioActual)
 
     if (!usuarioActual) {
       setPerfil(null)
       setErrorPerfil(null)
-      return { perfil: null, mensajeError: null }
+      return { usuario: null, perfil: null, mensajeError: null }
     }
 
     try {
@@ -50,17 +50,17 @@ export function SesionProvider({ children }) {
           'Tu usuario no tiene un perfil asignado. Pide a un administrador que te asocie a un lugar de inscripción.'
         setPerfil(null)
         setErrorPerfil(mensajeError)
-        return { perfil: null, mensajeError }
+        return { usuario: usuarioActual, perfil: null, mensajeError }
       }
       setPerfil(perfilEncontrado)
       setErrorPerfil(null)
-      return { perfil: perfilEncontrado, mensajeError: null }
+      return { usuario: usuarioActual, perfil: perfilEncontrado, mensajeError: null }
     } catch {
       const mensajeError =
         'No se pudo cargar tu perfil. Intenta recargando la página.'
       setPerfil(null)
       setErrorPerfil(mensajeError)
-      return { perfil: null, mensajeError }
+      return { usuario: usuarioActual, perfil: null, mensajeError }
     }
   }, [])
 
@@ -112,6 +112,23 @@ export function SesionProvider({ children }) {
     return sincronizar(session)
   }, [sincronizar])
 
+  // getUser() consulta el servidor de Auth, a diferencia de getSession() que lee
+  // la sesión guardada en el navegador. Tras cambiar la clave inicial, el usuario
+  // local puede conservar must_change_password en true y el guard de rutas vuelve
+  // a mandar al formulario aunque Auth ya haya actualizado el metadata.
+  const actualizarSesion = useCallback(async () => {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser()
+    if (error) throw error
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+    return sincronizar(session, user)
+  }, [sincronizar])
+
   const cerrarSesion = useCallback(async () => {
     await supabase.auth.signOut()
   }, [])
@@ -129,6 +146,7 @@ export function SesionProvider({ children }) {
       errorPerfil,
       iniciarSesion,
       recargar,
+      actualizarSesion,
       cerrarSesion,
     }),
     [
@@ -138,6 +156,7 @@ export function SesionProvider({ children }) {
       errorPerfil,
       iniciarSesion,
       recargar,
+      actualizarSesion,
       cerrarSesion,
     ],
   )

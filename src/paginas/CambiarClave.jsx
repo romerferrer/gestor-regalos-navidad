@@ -22,7 +22,7 @@ async function mensajeDelError(error) {
 
 export default function CambiarClave() {
   const navegar = useNavigate()
-  const { recargar, cerrarSesion } = useSesion()
+  const { actualizarSesion, cerrarSesion } = useSesion()
 
   const [claveNueva, setClaveNueva] = useState('')
   const [repeticion, setRepeticion] = useState('')
@@ -59,9 +59,34 @@ export default function CambiarClave() {
         throw { data }
       }
 
+      // El token local todavía trae el metadata anterior. Se renueva y después
+      // se consulta el usuario real al servidor de Auth antes de decidir la ruta.
       await supabase.auth.refreshSession()
-      const { perfil: perfilActualizado } = await recargar()
-      navegar(rutaPorRol(perfilActualizado?.rol), { replace: true })
+
+      let usuarioActualizado = null
+      let perfilActualizado = null
+      try {
+        const sesionActualizada = await actualizarSesion()
+        usuarioActualizado = sesionActualizada.usuario
+        perfilActualizado = sesionActualizada.perfil
+      } catch {
+        // Si no se puede confirmar el usuario, se fuerza un nuevo ingreso.
+      }
+
+      if (
+        !perfilActualizado ||
+        usuarioActualizado?.app_metadata?.must_change_password === true
+      ) {
+        try {
+          await cerrarSesion()
+        } catch {
+          // Igual se envía al login para que ingrese con la clave nueva.
+        }
+        navegar('/login', { replace: true, state: { claveActualizada: true } })
+        return
+      }
+
+      navegar(rutaPorRol(perfilActualizado.rol), { replace: true })
     } catch (errorCambio) {
       setError(await mensajeDelError(errorCambio))
     } finally {
