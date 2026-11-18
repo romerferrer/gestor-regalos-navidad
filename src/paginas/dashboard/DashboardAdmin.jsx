@@ -2,19 +2,18 @@ import { useMemo } from 'react'
 import LayoutDashboard from '../../componentes/LayoutDashboard'
 import { useCampania } from '../../supabase/campania'
 import { useSesion } from '../../supabase/useSesion'
-import {
-  SeccionAuditoria,
-  SeccionEstadisticas,
-} from './secciones/SeccionesPlaceholder'
+import { SeccionAuditoria } from './secciones/SeccionesPlaceholder'
 import SeccionCampanias from './secciones/SeccionCampanias'
 import SeccionInicio from './secciones/SeccionInicio'
 import SeccionInscripcionesPorRevisar from './secciones/SeccionInscripcionesPorRevisar'
 import SeccionLugares from './secciones/SeccionLugares'
+import SeccionRegalos from './secciones/SeccionRegalos'
 import SeccionRegistros from './secciones/SeccionRegistros'
+import SeccionEstadisticas from './secciones/SeccionEstadisticas'
 import SeccionUsuarios from './secciones/SeccionUsuarios'
 
 export default function DashboardAdmin() {
-  const { esSuperAdmin } = useSesion()
+  const { esAdmin, esSuperAdmin } = useSesion()
   const { campania } = useCampania()
 
   const etiquetaInicio =
@@ -39,12 +38,6 @@ export default function DashboardAdmin() {
         contenido: <SeccionRegistros />,
       },
       {
-        id: 'estadisticas',
-        etiqueta: 'Estadísticas',
-        icono: 'estadisticas',
-        contenido: <SeccionEstadisticas />,
-      },
-      {
         id: 'lugares',
         etiqueta: 'Lugares',
         icono: 'lugares',
@@ -58,10 +51,28 @@ export default function DashboardAdmin() {
       },
     ]
 
-    if (!esSuperAdmin) return bases
+    const deAdmin = esAdmin
+      ? [
+          {
+            id: 'estadisticas',
+            etiqueta: 'Estadísticas',
+            icono: 'estadisticas',
+            contenido: <SeccionEstadisticas />,
+          },
+        ]
+      : []
+
+    if (!esSuperAdmin) return [...bases, ...deAdmin]
 
     return [
       ...bases,
+      ...deAdmin,
+      {
+        id: 'regalos',
+        etiqueta: 'Regalos',
+        icono: 'regalo',
+        contenido: <SeccionRegalos />,
+      },
       {
         id: 'campanias',
         etiqueta: 'Campañas',
@@ -81,7 +92,7 @@ export default function DashboardAdmin() {
         contenido: <SeccionAuditoria />,
       },
     ]
-  }, [esSuperAdmin, etiquetaInicio])
+  }, [esAdmin, esSuperAdmin, etiquetaInicio])
 
   return (
     <LayoutDashboard

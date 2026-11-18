@@ -24,6 +24,12 @@ const TRAYECTOS = {
       <path d="M8 3v4M16 3v4M3 10h18" />
     </>
   ),
+  regalo: (
+    <>
+      <rect x="3" y="9" width="18" height="12" rx="2" />
+      <path d="M12 9v12M3 13h18M12 9c-4 0-6-1-6-3a3 3 0 0 1 6-1c0-2 2-3 6-3a3 3 0 0 1 0 6Z" />
+    </>
+  ),
   lugares: (
     <>
       <path d="M12 21s-7-5.2-7-11a7 7 0 1 1 14 0c0 5.8-7 11-7 11Z" />

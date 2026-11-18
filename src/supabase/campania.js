@@ -25,6 +25,20 @@ export async function obtenerCampaniaActual() {
   return data
 }
 
+export async function obtenerCampaniaActiva() {
+  const { data, error } = await supabase
+    .from('campania')
+    .select('id, nombre, anio, estado')
+    .in('estado', ['INSCRIPCIONES', 'ENTREGAS'])
+    .order('anio', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) throw error
+  return data
+}
+
 export function useCampania() {
   const [campania, setCampania] = useState(null)
   const [cargando, setCargando] = useState(true)

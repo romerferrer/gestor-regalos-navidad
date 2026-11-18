@@ -1,22 +1,5 @@
 import TarjetaSeccion from '../../../componentes/TarjetaSeccion'
 
-export function SeccionEstadisticas() {
-  return (
-    <TarjetaSeccion
-      icono="estadisticas"
-      titulo="Estadísticas de la campaña"
-      descripcion="Resume el avance de la campaña anual en toda la comuna."
-      puntos={[
-        'Total de inscripciones y total de entregas.',
-        'Inscripciones y entregas por lugar de inscripción.',
-        'Inscripciones pendientes de revisión.',
-        'Avance agrupado por territorio.',
-      ]}
-      nota="Los indicadores se armarán con consultas agregadas a la campaña vigente."
-    />
-  )
-}
-
 export function SeccionAuditoria() {
   return (
     <TarjetaSeccion
