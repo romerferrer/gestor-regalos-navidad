@@ -1,0 +1,54 @@
+import { useEffect, useState } from 'react'
+import { supabase } from './cliente'
+
+const ETIQUETAS_ESTADO = {
+  INSCRIPCIONES: 'Inscripciones abiertas',
+  ENTREGAS: 'Entregas en curso',
+  COMPLETADA: 'Completada',
+  CANCELADA: 'Cancelada',
+}
+
+export function etiquetaEstado(estado) {
+  return ETIQUETAS_ESTADO[estado] ?? 'Sin campaña'
+}
+
+export async function obtenerCampaniaActual() {
+  const { data, error } = await supabase
+    .from('campania')
+    .select('id, nombre, anio, estado')
+    .order('anio', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) throw error
+  return data
+}
+
+export function useCampania() {
+  const [campania, setCampania] = useState(null)
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    let activo = true
+
+    obtenerCampaniaActual()
+      .then((datos) => {
+        if (!activo) return
+        setCampania(datos)
+        setCargando(false)
+      })
+      .catch(() => {
+        if (!activo) return
+        setError('No se pudo cargar el estado de la campaña.')
+        setCargando(false)
+      })
+
+    return () => {
+      activo = false
+    }
+  }, [])
+
+  return { campania, cargando, error }
+}
