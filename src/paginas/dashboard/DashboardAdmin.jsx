@@ -4,12 +4,12 @@ import { useSesion } from '../../supabase/useSesion'
 import {
   SeccionAuditoria,
   SeccionEstadisticas,
-  SeccionInscripcion,
   SeccionInscripcionesPorRevisar,
-  SeccionLugares,
-  SeccionRegistros,
   SeccionUsuarios,
 } from './secciones/SeccionesPlaceholder'
+import SeccionInscripcion from './secciones/SeccionInscripcion'
+import SeccionLugares from './secciones/SeccionLugares'
+import SeccionRegistros from './secciones/SeccionRegistros'
 
 export default function DashboardAdmin() {
   const { esSuperAdmin } = useSesion()

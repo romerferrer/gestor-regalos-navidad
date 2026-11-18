@@ -1,9 +1,7 @@
 import LayoutDashboard from '../../componentes/LayoutDashboard'
 import { useSesion } from '../../supabase/useSesion'
-import {
-  SeccionInscripcion,
-  SeccionRegistros,
-} from './secciones/SeccionesPlaceholder'
+import SeccionInscripcion from './secciones/SeccionInscripcion'
+import SeccionRegistros from './secciones/SeccionRegistros'
 
 export default function DashboardEncargado() {
   const { lugar } = useSesion()
