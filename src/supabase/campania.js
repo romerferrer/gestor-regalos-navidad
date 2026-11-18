@@ -15,7 +15,7 @@ export function etiquetaEstado(estado) {
 export async function obtenerCampaniaActual() {
   const { data, error } = await supabase
     .from('campania')
-    .select('id, nombre, anio, estado')
+    .select('id, nombre, anio, estado, created_at')
     .order('anio', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(1)
