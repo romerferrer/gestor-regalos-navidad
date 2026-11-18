@@ -49,7 +49,11 @@ async function aplicarEnfoqueContinuo(controles) {
   }
 }
 
-export default function EscannerQr({ onDetectado, onCancelar }) {
+export default function EscannerQr({
+  onDetectado,
+  onCancelar,
+  etiquetaPaso = 'Paso 1 · Documento del adulto',
+}) {
   const videoRef = useRef(null)
   const controlsRef = useRef(null)
   const detectadoRef = useRef(false)
@@ -179,7 +183,7 @@ export default function EscannerQr({ onDetectado, onCancelar }) {
     <div className="fixed inset-0 z-[60] flex flex-col bg-slate-950 text-white">
       <div className="px-5 pb-3 pt-6 text-center">
         <p className="text-xs font-semibold uppercase tracking-wide text-red-300">
-          Paso 1 · Documento del adulto
+          {etiquetaPaso}
         </p>
         <h2 className="mt-1 text-xl font-bold">Escanea el código QR</h2>
         <p className="mt-1 text-sm text-slate-300">

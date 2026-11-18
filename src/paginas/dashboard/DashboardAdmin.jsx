@@ -1,26 +1,35 @@
 import { useMemo } from 'react'
 import LayoutDashboard from '../../componentes/LayoutDashboard'
+import { useCampania } from '../../supabase/campania'
 import { useSesion } from '../../supabase/useSesion'
 import {
   SeccionAuditoria,
   SeccionEstadisticas,
   SeccionInscripcionesPorRevisar,
-  SeccionUsuarios,
 } from './secciones/SeccionesPlaceholder'
-import SeccionInscripcion from './secciones/SeccionInscripcion'
+import SeccionInicio from './secciones/SeccionInicio'
 import SeccionLugares from './secciones/SeccionLugares'
 import SeccionRegistros from './secciones/SeccionRegistros'
+import SeccionUsuarios from './secciones/SeccionUsuarios'
 
 export default function DashboardAdmin() {
   const { esSuperAdmin } = useSesion()
+  const { campania } = useCampania()
+
+  const etiquetaInicio =
+    campania?.estado === 'INSCRIPCIONES'
+      ? 'Inscribir'
+      : campania?.estado === 'ENTREGAS'
+        ? 'Entregar'
+        : 'Inicio'
 
   const secciones = useMemo(() => {
     const bases = [
       {
         id: 'inicio',
-        etiqueta: 'Inicio',
+        etiqueta: etiquetaInicio,
         icono: 'inicio',
-        contenido: <SeccionInscripcion />,
+        contenido: <SeccionInicio />,
       },
       {
         id: 'registros',
@@ -65,7 +74,7 @@ export default function DashboardAdmin() {
         contenido: <SeccionAuditoria />,
       },
     ]
-  }, [esSuperAdmin])
+  }, [esSuperAdmin, etiquetaInicio])
 
   return (
     <LayoutDashboard

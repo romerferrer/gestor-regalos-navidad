@@ -1,17 +1,26 @@
 import LayoutDashboard from '../../componentes/LayoutDashboard'
+import { useCampania } from '../../supabase/campania'
 import { useSesion } from '../../supabase/useSesion'
-import SeccionInscripcion from './secciones/SeccionInscripcion'
+import SeccionInicio from './secciones/SeccionInicio'
 import SeccionRegistros from './secciones/SeccionRegistros'
 
 export default function DashboardEncargado() {
   const { lugar } = useSesion()
+  const { campania } = useCampania()
+
+  const etiquetaInicio =
+    campania?.estado === 'INSCRIPCIONES'
+      ? 'Inscribir'
+      : campania?.estado === 'ENTREGAS'
+        ? 'Entregar'
+        : 'Inicio'
 
   const secciones = [
     {
       id: 'inicio',
-      etiqueta: 'Inicio',
+      etiqueta: etiquetaInicio,
       icono: 'inicio',
-      contenido: <SeccionInscripcion />,
+      contenido: <SeccionInicio />,
     },
     {
       id: 'registros',

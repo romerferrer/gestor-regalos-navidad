@@ -33,22 +33,6 @@ export function SeccionInscripcionesPorRevisar() {
   )
 }
 
-export function SeccionUsuarios() {
-  return (
-    <TarjetaSeccion
-      icono="usuarios"
-      titulo="Gestión de usuarios"
-      descripcion="Registra y administra a los encargados y administradores del sistema."
-      puntos={[
-        'Crear encargados y administradores con su lugar de inscripción.',
-        'Desactivar o eliminar cuentas.',
-        'Generar la contraseña inicial que debe cambiar el usuario.',
-      ]}
-      nota="Sección exclusiva de superadministradores. Se conectará con la función gestionar-usuarios."
-    />
-  )
-}
-
 export function SeccionAuditoria() {
   return (
     <TarjetaSeccion

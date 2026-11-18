@@ -85,6 +85,7 @@ export async function listarInscripciones({
   busqueda = '',
   lugarId = null,
   esAdmin = false,
+  soloConfirmadas = false,
 }) {
   const desde = (pagina - 1) * REGISTROS_POR_PAGINA
   const hasta = desde + REGISTROS_POR_PAGINA - 1
@@ -100,6 +101,11 @@ export async function listarInscripciones({
 
   if (!esAdmin && lugarId) {
     consulta = consulta.eq('lugar_inscripcion_id', lugarId)
+  }
+
+  // Para entregas sólo se pueden mostrar inscripciones confirmadas.
+  if (soloConfirmadas) {
+    consulta = consulta.eq('estado', 'CONFIRMADA')
   }
 
   if (busqueda.trim()) {

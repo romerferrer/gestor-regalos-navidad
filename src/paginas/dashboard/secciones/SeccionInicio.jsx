@@ -1,3 +1,4 @@
+import FormularioEntrega from '../../../componentes/FormularioEntrega'
 import FormularioInscripcion from '../../../componentes/FormularioInscripcion'
 import Icono from '../../../componentes/Icono'
 import PantallaCarga from '../../../componentes/PantallaCarga'
@@ -7,12 +8,14 @@ const DESCRIPCIONES_FASE = {
   ENTREGAS:
     'La campaña está en la fase de entregas. No se pueden registrar nuevas inscripciones en este momento.',
   COMPLETADA:
-    'La campaña ya fue completada. No se pueden registrar nuevas inscripciones.',
+    'La campaña ya fue completada. No se pueden registrar inscripciones ni entregas.',
   CANCELADA:
-    'La campaña fue cancelada. No se pueden registrar nuevas inscripciones.',
+    'La campaña fue cancelada. No se pueden registrar inscripciones ni entregas.',
+  INSCRIPCIONES:
+    'La campaña está en la fase de inscripciones. Las entregas estarán disponibles más adelante.',
 }
 
-function TarjetaInformativa({ titulo, descripcion, puntos = [] }) {
+function TarjetaInformativa({ titulo, descripcion }) {
   return (
     <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
       <div className="flex items-start gap-4">
@@ -24,22 +27,11 @@ function TarjetaInformativa({ titulo, descripcion, puntos = [] }) {
           <p className="mt-2 text-sm leading-relaxed text-slate-600">{descripcion}</p>
         </div>
       </div>
-
-      {puntos.length > 0 && (
-        <ul className="mt-5 space-y-2 border-t border-slate-100 pt-5">
-          {puntos.map((punto) => (
-            <li key={punto} className="flex items-start gap-2 text-sm text-slate-700">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" />
-              <span>{punto}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   )
 }
 
-export default function SeccionInscripcion() {
+export default function SeccionInicio() {
   const { campania, cargando, error } = useCampania()
 
   if (cargando) {
@@ -59,7 +51,7 @@ export default function SeccionInscripcion() {
     return (
       <TarjetaInformativa
         titulo="Todavía no hay una campaña vigente"
-        descripcion="Cuando se cree la campaña anual, aquí aparecerá la inscripción de niños y niñas."
+        descripcion="Cuando se cree la campaña anual, aquí aparecerá la acción correspondiente a la fase en curso."
       />
     )
   }
@@ -73,20 +65,15 @@ export default function SeccionInscripcion() {
     </div>
   )
 
-  if (campania.estado !== 'INSCRIPCIONES') {
+  if (campania.estado === 'INSCRIPCIONES' || campania.estado === 'ENTREGAS') {
     return (
       <div className="space-y-4">
         {encabezado}
-        <TarjetaInformativa
-          titulo="Las inscripciones no están abiertas"
-          descripcion={
-            DESCRIPCIONES_FASE[campania.estado] ??
-            'En este momento no se pueden registrar inscripciones.'
-          }
-          puntos={[
-            'Las inscripciones se abren cuando el superadministrador cambia la campaña a la fase correspondiente.',
-          ]}
-        />
+        {campania.estado === 'INSCRIPCIONES' ? (
+          <FormularioInscripcion />
+        ) : (
+          <FormularioEntrega />
+        )}
       </div>
     )
   }
@@ -94,7 +81,13 @@ export default function SeccionInscripcion() {
   return (
     <div className="space-y-4">
       {encabezado}
-      <FormularioInscripcion />
+      <TarjetaInformativa
+        titulo="No hay acciones disponibles"
+        descripcion={
+          DESCRIPCIONES_FASE[campania.estado] ??
+          'En este momento no hay acciones disponibles para la campaña.'
+        }
+      />
     </div>
   )
 }
