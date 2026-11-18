@@ -18,6 +18,12 @@ const TRAYECTOS = {
     </>
   ),
   estadisticas: <path d="M4 20V10M10 20V4M16 20v-7M2 20h20" />,
+  campania: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18" />
+    </>
+  ),
   lugares: (
     <>
       <path d="M12 21s-7-5.2-7-11a7 7 0 1 1 14 0c0 5.8-7 11-7 11Z" />

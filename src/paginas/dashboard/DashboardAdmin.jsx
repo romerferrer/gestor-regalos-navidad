@@ -6,6 +6,7 @@ import {
   SeccionAuditoria,
   SeccionEstadisticas,
 } from './secciones/SeccionesPlaceholder'
+import SeccionCampanias from './secciones/SeccionCampanias'
 import SeccionInicio from './secciones/SeccionInicio'
 import SeccionInscripcionesPorRevisar from './secciones/SeccionInscripcionesPorRevisar'
 import SeccionLugares from './secciones/SeccionLugares'
@@ -61,6 +62,12 @@ export default function DashboardAdmin() {
 
     return [
       ...bases,
+      {
+        id: 'campanias',
+        etiqueta: 'Campañas',
+        icono: 'campania',
+        contenido: <SeccionCampanias />,
+      },
       {
         id: 'usuarios',
         etiqueta: 'Usuarios',
