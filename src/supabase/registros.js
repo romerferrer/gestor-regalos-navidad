@@ -86,6 +86,8 @@ export async function listarInscripciones({
   lugarId = null,
   esAdmin = false,
   soloConfirmadas = false,
+  estado = null,
+  campaniaId = null,
 }) {
   const desde = (pagina - 1) * REGISTROS_POR_PAGINA
   const hasta = desde + REGISTROS_POR_PAGINA - 1
@@ -104,8 +106,13 @@ export async function listarInscripciones({
   }
 
   // Para entregas sólo se pueden mostrar inscripciones confirmadas.
-  if (soloConfirmadas) {
-    consulta = consulta.eq('estado', 'CONFIRMADA')
+  // `estado` es el filtro general; `soloConfirmadas` se mantiene por compatibilidad.
+  const estadoFiltro = estado ?? (soloConfirmadas ? 'CONFIRMADA' : null)
+  if (estadoFiltro) {
+    consulta = consulta.eq('estado', estadoFiltro)
+  }
+  if (campaniaId) {
+    consulta = consulta.eq('campania_id', campaniaId)
   }
 
   if (busqueda.trim()) {
@@ -172,7 +179,7 @@ export async function obtenerPerfiles(ids) {
 
   const { data, error } = await supabase
     .from('perfil_usuario')
-    .select('id, persona_id')
+    .select('id, persona_id, user_id')
     .in('id', ids)
 
   if (error) throw error

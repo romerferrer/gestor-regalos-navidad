@@ -5,9 +5,9 @@ import { useSesion } from '../../supabase/useSesion'
 import {
   SeccionAuditoria,
   SeccionEstadisticas,
-  SeccionInscripcionesPorRevisar,
 } from './secciones/SeccionesPlaceholder'
 import SeccionInicio from './secciones/SeccionInicio'
+import SeccionInscripcionesPorRevisar from './secciones/SeccionInscripcionesPorRevisar'
 import SeccionLugares from './secciones/SeccionLugares'
 import SeccionRegistros from './secciones/SeccionRegistros'
 import SeccionUsuarios from './secciones/SeccionUsuarios'

@@ -17,22 +17,6 @@ export function SeccionEstadisticas() {
   )
 }
 
-export function SeccionInscripcionesPorRevisar() {
-  return (
-    <TarjetaSeccion
-      icono="revision"
-      titulo="Inscripciones por revisar"
-      descripcion="Revisa las inscripciones pendientes y apruébalas o recházalas con un motivo."
-      puntos={[
-        'Listar las inscripciones con estado por confirmar.',
-        'Aprobar una inscripción.',
-        'Rechazar una inscripción indicando el motivo.',
-      ]}
-      nota="Se conectará con la función resolver_inscripcion y la tabla inscripcion_revision."
-    />
-  )
-}
-
 export function SeccionAuditoria() {
   return (
     <TarjetaSeccion

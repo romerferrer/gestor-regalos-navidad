@@ -38,6 +38,7 @@ export default function DetalleRegistro({
   perfiles,
   esAdmin,
   campaniaNombre,
+  acciones = null,
   onCerrar,
 }) {
   useEffect(() => {
@@ -139,6 +140,8 @@ export default function DetalleRegistro({
             <Campo etiqueta="Observaciones" valor={entrega.observaciones} />
           </Grupo>
         )}
+
+        {acciones && <div className="mt-6 border-t border-slate-200 pt-5">{acciones}</div>}
       </div>
     </div>
   )
