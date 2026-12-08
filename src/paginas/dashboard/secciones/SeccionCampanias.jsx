@@ -221,15 +221,6 @@ export default function SeccionCampanias({ onCambioCampania }) {
             Nueva campaña
           </button>
         </div>
-        {campaniaActiva && (
-          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-            Ya hay una campaña activa:{' '}
-            <span className="font-bold">
-              {campaniaActiva.nombre || `Campaña ${campaniaActiva.anio}`}
-            </span>
-            . Para crear otra, primero complétala o cancélala.
-          </p>
-        )}
       </section>
 
       {exito && (
