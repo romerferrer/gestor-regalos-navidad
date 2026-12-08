@@ -1,9 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserCodeReader, BrowserQRCodeReader } from '@zxing/browser'
 import { DecodeHintType } from '@zxing/library'
 import { extraerRun } from '../utilidades/qr'
 
-const PISTAS_QR = new Map([[DecodeHintType.TRY_HARDER, true]])
+const PISTAS_RAPIDAS = new Map()
+const PISTAS_EXHAUSTIVAS = new Map([[DecodeHintType.TRY_HARDER, true]])
+
+// El escaneo se repite en cuanto termina el anterior; este es el objetivo entre
+// intentos. Un valor bajo da más oportunidades por segundo.
+const INTERVALO_ESCANEO_MS = 60
+const TICKS_ANTES_BARRIDO_COMPLETO = 12
+const FRACCION_ROI = 0.7
+const LADO_ROI = 640
+const LADO_BARRIDO_COMPLETO = 800
 
 function mensajeDeCamara(error) {
   const nombre = error?.name ?? ''
@@ -21,8 +30,9 @@ function mensajeDeCamara(error) {
 
 function restriccionesDeVideo(dispositivo) {
   const video = {
-    width: { ideal: 1920 },
-    height: { ideal: 1080 },
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    frameRate: { ideal: 30 },
     focusMode: { ideal: 'continuous' },
     exposureMode: { ideal: 'continuous' },
     whiteBalanceMode: { ideal: 'continuous' },
@@ -37,16 +47,69 @@ function restriccionesDeVideo(dispositivo) {
   return { audio: false, video }
 }
 
-async function aplicarEnfoqueContinuo(controles) {
+async function aplicarEnfoqueContinuo(pista) {
+  const capacidades = pista?.getCapabilities?.() ?? {}
+  const avanzadas = []
+
+  if (capacidades.focusMode?.includes?.('continuous')) {
+    avanzadas.push({ focusMode: 'continuous' })
+  }
+  if (capacidades.exposureMode?.includes?.('continuous')) {
+    avanzadas.push({ exposureMode: 'continuous' })
+  }
+  if (capacidades.whiteBalanceMode?.includes?.('continuous')) {
+    avanzadas.push({ whiteBalanceMode: 'continuous' })
+  }
+
+  if (!avanzadas.length) return
+
   try {
-    await controles?.streamVideoConstraintsApply?.({
-      focusMode: 'continuous',
-      exposureMode: 'continuous',
-      whiteBalanceMode: 'continuous',
-    })
+    await pista.applyConstraints({ advanced: avanzadas })
   } catch {
     // Algunos dispositivos no permiten ajustar el enfoque; se continúa igual.
   }
+}
+
+function contextoDe(canvas, ancho, alto) {
+  if (canvas.width !== ancho) canvas.width = ancho
+  if (canvas.height !== alto) canvas.height = alto
+  return canvas.getContext('2d', { willReadFrequently: true })
+}
+
+function leerRoi(lector, video, canvas) {
+  const anchoVideo = video.videoWidth
+  const altoVideo = video.videoHeight
+  const lado = Math.max(1, Math.floor(Math.min(anchoVideo, altoVideo) * FRACCION_ROI))
+  const origenX = Math.floor((anchoVideo - lado) / 2)
+  const origenY = Math.floor((altoVideo - lado) / 2)
+  const destino = Math.max(1, Math.min(lado, LADO_ROI))
+  const contexto = contextoDe(canvas, destino, destino)
+
+  if (!contexto) throw new Error('Sin contexto 2D')
+
+  contexto.drawImage(video, origenX, origenY, lado, lado, 0, 0, destino, destino)
+  return lector.decodeFromCanvas(canvas)
+}
+
+function leerCompleto(lector, video, canvas) {
+  const anchoVideo = video.videoWidth
+  const altoVideo = video.videoHeight
+  const escala = Math.min(
+    1,
+    LADO_BARRIDO_COMPLETO / Math.max(anchoVideo, altoVideo),
+  )
+  const ancho = Math.max(1, Math.round(anchoVideo * escala))
+  const alto = Math.max(1, Math.round(altoVideo * escala))
+  const contexto = contextoDe(canvas, ancho, alto)
+
+  if (!contexto) throw new Error('Sin contexto 2D')
+
+  contexto.drawImage(video, 0, 0, anchoVideo, altoVideo, 0, 0, ancho, alto)
+  return lector.decodeFromCanvas(canvas)
+}
+
+function limitar(valor) {
+  return Math.min(1, Math.max(0, valor))
 }
 
 export default function EscannerQr({
@@ -55,8 +118,10 @@ export default function EscannerQr({
   etiquetaPaso = 'Paso 1 · Documento del adulto',
 }) {
   const videoRef = useRef(null)
-  const controlsRef = useRef(null)
+  const streamRef = useRef(null)
+  const dispositivosRef = useRef([])
   const detectadoRef = useRef(false)
+  const onDetectadoRef = useRef(onDetectado)
 
   const [dispositivos, setDispositivos] = useState([])
   const [indice, setIndice] = useState(null)
@@ -66,82 +131,268 @@ export default function EscannerQr({
   const [linternaEncendida, setLinternaEncendida] = useState(false)
 
   useEffect(() => {
-    let activo = true
-    BrowserCodeReader.listVideoInputDevices()
-      .then((lista) => {
-        if (activo) setDispositivos(lista)
-      })
-      .catch(() => {
-        if (activo) setError('No se pudo acceder a la lista de cámaras del dispositivo.')
-      })
-    return () => {
-      activo = false
-    }
-  }, [])
-
-  const indiceEfectivo = dispositivos.length
-    ? indice == null
-      ? Math.max(0, dispositivos.findIndex((d) => /back|rear|traser/i.test(d.label)))
-      : indice % dispositivos.length
-    : 0
+    onDetectadoRef.current = onDetectado
+  }, [onDetectado])
 
   useEffect(() => {
-    if (!dispositivos.length || !videoRef.current) return undefined
+    const video = videoRef.current
+    if (!video) return undefined
+
+    const listaDispositivos = dispositivosRef.current
+    const dispositivo =
+      indice == null || !listaDispositivos.length
+        ? null
+        : listaDispositivos[indice % listaDispositivos.length]
 
     let activo = true
+    let detenido = false
+    let stream = null
+    let temporizador = null
+    let detectorNativo = null
+    let lectorRapido = null
+    let lectorExhaustivo = null
+    let canvasRoi = null
+    let canvasCompleto = null
+    let tick = 0
+
+    detectadoRef.current = false
+
+    function detener() {
+      detenido = true
+      if (temporizador != null) {
+        clearTimeout(temporizador)
+        temporizador = null
+      }
+      if (stream) {
+        stream.getTracks().forEach((pista) => pista.stop())
+        stream = null
+      }
+      streamRef.current = null
+      if (video) video.srcObject = null
+    }
+
+    function prepararZxing() {
+      if (lectorRapido) return
+      lectorRapido = new BrowserQRCodeReader(PISTAS_RAPIDAS)
+      lectorExhaustivo = new BrowserQRCodeReader(PISTAS_EXHAUSTIVAS)
+      canvasRoi = document.createElement('canvas')
+      canvasCompleto = document.createElement('canvas')
+    }
+
+    function prepararDetectorNativo() {
+      if (typeof window.BarcodeDetector !== 'function') return null
+      try {
+        return new window.BarcodeDetector({ formats: ['qr_code'] })
+      } catch {
+        return null
+      }
+    }
+
+    function programar(ms) {
+      if (detenido) return
+      temporizador = setTimeout(ciclo, ms)
+    }
+
+    function manejarTexto(texto) {
+      if (!texto) return false
+      if (detectadoRef.current) return true
+
+      const run = extraerRun(texto)
+      if (!run) {
+        setError('El código no contiene un RUN válido. Apunta al QR del documento.')
+        return false
+      }
+
+      detectadoRef.current = true
+      detener()
+      setError(null)
+      onDetectadoRef.current?.(run)
+      return true
+    }
+
+    async function ciclo() {
+      temporizador = null
+      if (detenido || detectadoRef.current) return
+      if (document.hidden) {
+        programar(300)
+        return
+      }
+      if (!video || video.readyState < 2 || !video.videoWidth) {
+        programar(INTERVALO_ESCANEO_MS)
+        return
+      }
+
+      const inicio = performance.now()
+      let texto = null
+
+      if (detectorNativo) {
+        try {
+          const codigos = await detectorNativo.detect(video)
+          const elegido =
+            codigos?.find((codigo) => extraerRun(codigo.rawValue)) ?? codigos?.[0]
+          texto = elegido?.rawValue ?? null
+        } catch {
+          // Si el detector nativo falla (o no está disponible en este
+          // dispositivo), se continúa con ZXing.
+          detectorNativo = null
+          prepararZxing()
+        }
+
+        if (detenido || detectadoRef.current) return
+      }
+
+      if (!detectorNativo) {
+        prepararZxing()
+        const completo = tick % TICKS_ANTES_BARRIDO_COMPLETO === 0
+        try {
+          const resultado = completo
+            ? leerCompleto(lectorExhaustivo, video, canvasCompleto)
+            : leerRoi(lectorRapido, video, canvasRoi)
+          texto = resultado?.getText() ?? null
+        } catch {
+          // NotFoundException es lo normal mientras no hay un QR en el cuadro.
+          texto = null
+        }
+      }
+
+      tick += 1
+
+      if (texto && manejarTexto(texto)) return
+      if (!activo || detenido) return
+
+      const transcurrido = performance.now() - inicio
+      programar(Math.max(15, INTERVALO_ESCANEO_MS - transcurrido))
+    }
+
+    async function iniciar() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError(
+          'Este navegador no permite usar la cámara aquí. Abre la página con HTTPS e inténtalo otra vez.',
+        )
+        return
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(
+          restriccionesDeVideo(dispositivo),
+        )
+
+        if (!activo) {
+          stream.getTracks().forEach((pista) => pista.stop())
+          return
+        }
+
+        streamRef.current = stream
+        video.srcObject = stream
+        video.setAttribute('playsinline', 'true')
+        await video.play()
+
+        if (!activo) {
+          detener()
+          return
+        }
+
+        const pista = stream.getVideoTracks()[0]
+        const capacidades = pista?.getCapabilities?.() ?? {}
+        setTieneLinterna(Boolean(capacidades.torch))
+        await aplicarEnfoqueContinuo(pista)
+
+        detectorNativo = prepararDetectorNativo()
+
+        BrowserCodeReader.listVideoInputDevices()
+          .then((lista) => {
+            if (!activo) return
+            dispositivosRef.current = lista
+            setDispositivos(lista)
+          })
+          .catch(() => {})
+
+        ciclo()
+      } catch (errorCamara) {
+        if (activo) setError(mensajeDeCamara(errorCamara))
+      }
+    }
+
+    iniciar()
+
+    return () => {
+      activo = false
+      detener()
+    }
+  }, [intento, indice])
+
+  function reiniciar() {
     detectadoRef.current = false
     setError(null)
     setTieneLinterna(false)
     setLinternaEncendida(false)
+  }
 
-    const lector = new BrowserQRCodeReader(PISTAS_QR)
-    const dispositivo = dispositivos[indiceEfectivo]
+  function reintentar() {
+    reiniciar()
+    setIntento((valor) => valor + 1)
+  }
 
-    lector
-      .decodeFromConstraints(
-        restriccionesDeVideo(dispositivo),
-        videoRef.current,
-        (resultado, errorLectura, controlesLectura) => {
-          if (!activo || detectadoRef.current || !resultado) return
-
-          const run = extraerRun(resultado.getText())
-          if (!run) {
-            setError('El código no contiene un RUN válido. Apunta al QR del documento.')
-            return
-          }
-
-          detectadoRef.current = true
-          const controles = controlsRef.current ?? controlesLectura
-          controles.stop?.()
-          controlsRef.current = null
-          setError(null)
-          onDetectado(run)
-        },
+  function cambiarCamara() {
+    if (dispositivos.length < 2) return
+    reiniciar()
+    setIndice((actual) => {
+      if (actual != null) return (actual + 1) % dispositivos.length
+      const indiceTrasera = dispositivos.findIndex((d) =>
+        /back|rear|traser/i.test(d.label),
       )
-      .then(async (controles) => {
-        if (!activo) {
-          controles.stop?.()
-          return
-        }
-        controlsRef.current = controles
-        setTieneLinterna(typeof controles.switchTorch === 'function')
-        await aplicarEnfoqueContinuo(controles)
-      })
-      .catch((errorCamara) => {
-        if (activo) setError(mensajeDeCamara(errorCamara))
-      })
+      const base = indiceTrasera >= 0 ? indiceTrasera : 0
+      return (base + 1) % dispositivos.length
+    })
+  }
 
-    return () => {
-      activo = false
-      controlsRef.current?.stop?.()
-      controlsRef.current = null
+  const enfocarEnPunto = useCallback(async (evento) => {
+    const pista = streamRef.current?.getVideoTracks?.()[0]
+    const video = videoRef.current
+    if (!pista || !video || !video.videoWidth || !video.videoHeight) return
+
+    const capacidades = pista.getCapabilities?.() ?? {}
+    const rect = video.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+
+    // La vista usa object-cover: se traduce el toque a coordenadas del cuadro.
+    const escala = Math.max(
+      rect.width / video.videoWidth,
+      rect.height / video.videoHeight,
+    )
+    const anchoVisible = video.videoWidth * escala
+    const altoVisible = video.videoHeight * escala
+    const x = limitar(
+      (evento.clientX - rect.left - (rect.width - anchoVisible) / 2) / anchoVisible,
+    )
+    const y = limitar(
+      (evento.clientY - rect.top - (rect.height - altoVisible) / 2) / altoVisible,
+    )
+
+    const avanzadas = []
+    if (capacidades.pointsOfInterest) {
+      avanzadas.push({ pointsOfInterest: [{ x, y }] })
     }
-  }, [dispositivos, indiceEfectivo, intento, onDetectado])
+    if (capacidades.focusMode?.includes?.('continuous')) {
+      avanzadas.push({ focusMode: 'continuous' })
+    }
+    if (!avanzadas.length) return
+
+    try {
+      await pista.applyConstraints({ advanced: avanzadas })
+    } catch {
+      // El dispositivo no admite punto de enfoque; no se muestra error.
+    }
+  }, [])
 
   async function alternarLinterna() {
+    const pista = streamRef.current?.getVideoTracks?.()[0]
+    if (!pista) return
+
+    const encender = !linternaEncendida
     try {
-      await controlsRef.current?.switchTorch()
-      setLinternaEncendida((valor) => !valor)
+      await pista.applyConstraints({ advanced: [{ torch: encender }] })
+      setLinternaEncendida(encender)
     } catch {
       setError('No se pudo encender la linterna en este dispositivo.')
     }
@@ -157,7 +408,9 @@ export default function EscannerQr({
       const direccion = URL.createObjectURL(archivo)
       let resultado
       try {
-        resultado = await new BrowserQRCodeReader(PISTAS_QR).decodeFromImageUrl(direccion)
+        resultado = await new BrowserQRCodeReader(
+          PISTAS_EXHAUSTIVAS,
+        ).decodeFromImageUrl(direccion)
       } finally {
         URL.revokeObjectURL(direccion)
       }
@@ -169,9 +422,7 @@ export default function EscannerQr({
       }
 
       detectadoRef.current = true
-      controlsRef.current?.stop?.()
-      controlsRef.current = null
-      onDetectado(run)
+      onDetectadoRef.current?.(run)
     } catch {
       setError(
         'No se pudo leer el QR en la foto. Toma otra con buena luz o usa la cámara en vivo.',
@@ -187,8 +438,8 @@ export default function EscannerQr({
         </p>
         <h2 className="mt-1 text-xl font-bold">Escanea el código QR</h2>
         <p className="mt-1 text-sm text-slate-300">
-          Mantén el QR visible y muévelo despacio. El recuadro es sólo una guía: no
-          tiene que llenarlo.
+          Apunta al QR y toca la pantalla para enfocar. El recuadro es sólo una guía:
+          no tiene que llenarlo.
         </p>
       </div>
 
@@ -197,7 +448,8 @@ export default function EscannerQr({
           ref={videoRef}
           playsInline
           muted
-          className="h-full w-full object-cover"
+          onPointerDown={enfocarEnPunto}
+          className="h-full w-full touch-manipulation object-cover"
           aria-label="Vista previa de la cámara para escanear el QR"
         />
         <div className="pointer-events-none absolute inset-x-12 top-1/2 aspect-square max-h-[55%] -translate-y-1/2 rounded-3xl border-4 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
@@ -246,7 +498,7 @@ export default function EscannerQr({
           {dispositivos.length > 1 && (
             <button
               type="button"
-              onClick={() => setIndice((indiceEfectivo + 1) % dispositivos.length)}
+              onClick={cambiarCamara}
               className="rounded-xl bg-white/15 px-4 py-3 text-sm font-semibold"
             >
               Cambiar cámara
@@ -255,7 +507,7 @@ export default function EscannerQr({
           {error && (
             <button
               type="button"
-              onClick={() => setIntento((valor) => valor + 1)}
+              onClick={reintentar}
               className="rounded-xl bg-white px-4 py-3 text-sm font-bold text-slate-900"
             >
               Reintentar
