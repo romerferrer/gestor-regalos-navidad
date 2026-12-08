@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './cliente'
 
 const ETIQUETAS_ESTADO = {
@@ -43,6 +43,13 @@ export function useCampania() {
   const [campania, setCampania] = useState(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
+  const [revision, setRevision] = useState(0)
+
+  const refrescar = useCallback(() => {
+    setCargando(true)
+    setError(null)
+    setRevision((valor) => valor + 1)
+  }, [])
 
   useEffect(() => {
     let activo = true
@@ -51,6 +58,7 @@ export function useCampania() {
       .then((datos) => {
         if (!activo) return
         setCampania(datos)
+        setError(null)
         setCargando(false)
       })
       .catch(() => {
@@ -62,7 +70,7 @@ export function useCampania() {
     return () => {
       activo = false
     }
-  }, [])
+  }, [revision])
 
-  return { campania, cargando, error }
+  return { campania, cargando, error, refrescar }
 }

@@ -14,7 +14,7 @@ import SeccionUsuarios from './secciones/SeccionUsuarios'
 
 export default function DashboardAdmin() {
   const { esAdmin, esSuperAdmin } = useSesion()
-  const { campania } = useCampania()
+  const { campania, refrescar: refrescarCampania } = useCampania()
 
   const etiquetaInicio =
     campania?.estado === 'INSCRIPCIONES'
@@ -77,7 +77,9 @@ export default function DashboardAdmin() {
         id: 'campanias',
         etiqueta: 'Campañas',
         icono: 'campania',
-        contenido: <SeccionCampanias />,
+        contenido: (
+          <SeccionCampanias onCambioCampania={refrescarCampania} />
+        ),
       },
       {
         id: 'usuarios',
@@ -92,7 +94,7 @@ export default function DashboardAdmin() {
         contenido: <SeccionAuditoria />,
       },
     ]
-  }, [esAdmin, esSuperAdmin, etiquetaInicio])
+  }, [esAdmin, esSuperAdmin, etiquetaInicio, refrescarCampania])
 
   return (
     <LayoutDashboard

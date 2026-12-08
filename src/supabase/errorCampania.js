@@ -24,6 +24,14 @@ const MENSAJES_POR_CODIGO = {
   ERROR_INTERNO: 'No se pudo cambiar el estado de la campaña. Intenta otra vez.',
   ERROR_SERVIDOR:
     'No se pudo conectar con el servicio de campañas. Revisa tu conexión e inténtalo otra vez.',
+  CAMPANIA_ACTIVA_EXISTENTE:
+    'Ya existe una campaña activa. Debes completarla o cancelarla antes de crear una nueva.',
+  DATOS_INVALIDOS: 'Revisa los datos de la campaña e inténtalo otra vez.',
+}
+
+const MENSAJES_CREACION = {
+  NO_AUTORIZADO: 'Sólo un superadministrador puede crear campañas.',
+  DATOS_INVALIDOS: 'Revisa el nombre y el año de la campaña e inténtalo otra vez.',
 }
 
 const CODIGOS_POR_MENSAJE = {
@@ -58,9 +66,11 @@ function tipoDelError(codigo, texto, status) {
   }
   if (codigo === 'ERROR_SERVIDOR' || status === 502) return 'conexion'
   if (codigo === 'ESTADO_DESACTUALIZADO') return 'desactualizado'
+  if (codigo === 'CAMPANIA_ACTIVA_EXISTENTE') return 'campaniaActiva'
   if (codigo === 'NO_AUTORIZADO') return 'permisos'
   if (codigo === 'CAMPANIA_NO_ENCONTRADA') return 'noEncontrada'
   if (codigo === 'MOTIVO_REQUERIDO') return 'motivo'
+  if (codigo === 'DATOS_INVALIDOS') return 'validacion'
   if (
     codigo === 'HAY_POR_CONFIRMAR' ||
     codigo === 'REGALOS_INCOMPLETOS' ||
@@ -71,15 +81,24 @@ function tipoDelError(codigo, texto, status) {
   return 'servidor'
 }
 
-export function interpretarErrorCampania({ codigo, mensajeServidor, status }) {
+export function interpretarErrorCampania({
+  codigo,
+  mensajeServidor,
+  status,
+  accion = 'cambiar',
+}) {
   const texto = typeof mensajeServidor === 'string' ? mensajeServidor : ''
   const codigoResuelto =
     codigo && MENSAJES_POR_CODIGO[codigo] ? codigo : CODIGOS_POR_MENSAJE[texto] ?? null
+  const mensajes = accion === 'crear' ? MENSAJES_CREACION : MENSAJES_POR_CODIGO
 
   let mensaje =
-    (codigoResuelto && MENSAJES_POR_CODIGO[codigoResuelto]) ||
+    (codigoResuelto &&
+      (mensajes[codigoResuelto] ?? MENSAJES_POR_CODIGO[codigoResuelto])) ||
     texto ||
-    'No se pudo cambiar el estado de la campaña. Intenta otra vez.'
+    (accion === 'crear'
+      ? 'No se pudo crear la campaña. Intenta otra vez.'
+      : 'No se pudo cambiar el estado de la campaña. Intenta otra vez.')
 
   if (status === 401 || texto.includes('sesión')) mensaje = MENSAJE_SESION
 
@@ -87,5 +106,64 @@ export function interpretarErrorCampania({ codigo, mensajeServidor, status }) {
     mensaje,
     tipo: tipoDelError(codigoResuelto, texto, status),
     codigo: codigoResuelto ?? codigo ?? null,
+  })
+}
+
+function textoDeError(error) {
+  const mensaje = typeof error?.message === 'string' ? error.message : ''
+  const detalle = typeof error?.details === 'string' ? error.details : ''
+  return `${mensaje} ${detalle}`.trim()
+}
+
+export function interpretarErrorCreacionCampania(error) {
+  const codigo = typeof error?.code === 'string' ? error.code : null
+  const texto = textoDeError(error)
+
+  if (codigo === '23505' && texto.includes('campania_una_no_completada_idx')) {
+    return interpretarErrorCampania({
+      codigo: 'CAMPANIA_ACTIVA_EXISTENTE',
+      mensajeServidor: '',
+      status: 409,
+      accion: 'crear',
+    })
+  }
+
+  if (codigo === '42501' || texto.includes('row-level security')) {
+    return interpretarErrorCampania({
+      codigo: 'NO_AUTORIZADO',
+      mensajeServidor: '',
+      status: 403,
+      accion: 'crear',
+    })
+  }
+
+  if (['23502', '23514', '22P02', '22001', '22003'].includes(codigo)) {
+    return interpretarErrorCampania({
+      codigo: 'DATOS_INVALIDOS',
+      mensajeServidor: '',
+      status: 400,
+      accion: 'crear',
+    })
+  }
+
+  if (codigo === 'PGRST301' || /jwt|sesión|session/i.test(texto)) {
+    return interpretarErrorCampania({
+      codigo: 'NO_AUTORIZADO',
+      mensajeServidor: MENSAJE_SESION,
+      status: 401,
+      accion: 'crear',
+    })
+  }
+
+  if (/failed to fetch|fetch failed|network|networkerror/i.test(texto)) {
+    return new ErrorCampania({
+      mensaje:
+        'No se pudo conectar con el servicio de campañas. Revisa tu conexión e inténtalo otra vez.',
+      tipo: 'conexion',
+    })
+  }
+
+  return new ErrorCampania({
+    mensaje: 'No se pudo crear la campaña. Intenta otra vez.',
   })
 }

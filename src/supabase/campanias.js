@@ -4,7 +4,11 @@ import {
   FunctionsRelayError,
 } from '@supabase/supabase-js'
 import { supabase } from './cliente'
-import { ErrorCampania, interpretarErrorCampania } from './errorCampania'
+import {
+  ErrorCampania,
+  interpretarErrorCampania,
+  interpretarErrorCreacionCampania,
+} from './errorCampania'
 
 export { ErrorCampania }
 
@@ -18,6 +22,48 @@ export async function listarCampanias() {
 
   if (error) throw error
   return data ?? []
+}
+
+export async function crearCampania({ nombre, anio, observaciones = '' }) {
+  const nombreLimpio = typeof nombre === 'string' ? nombre.trim() : ''
+  const anioNumerico = Number(anio)
+
+  if (!nombreLimpio) {
+    throw new ErrorCampania({
+      mensaje: 'Escribe el nombre de la campaña.',
+      tipo: 'validacion',
+      codigo: 'DATOS_INVALIDOS',
+    })
+  }
+
+  if (!Number.isInteger(anioNumerico) || anioNumerico < 2000 || anioNumerico > 2100) {
+    throw new ErrorCampania({
+      mensaje: 'El año debe ser un número entre 2000 y 2100.',
+      tipo: 'validacion',
+      codigo: 'DATOS_INVALIDOS',
+    })
+  }
+
+  const { data, error } = await supabase
+    .from('campania')
+    .insert({
+      nombre: nombreLimpio,
+      anio: anioNumerico,
+      observaciones:
+        typeof observaciones === 'string' ? observaciones.trim() : '',
+    })
+    .select('id, nombre, anio, estado, motivo_cancelacion, created_at')
+    .single()
+
+  if (error) throw interpretarErrorCreacionCampania(error)
+
+  if (!data) {
+    throw new ErrorCampania({
+      mensaje: 'No se pudo crear la campaña. Intenta otra vez.',
+    })
+  }
+
+  return data
 }
 
 async function errorDeFuncion(error) {
