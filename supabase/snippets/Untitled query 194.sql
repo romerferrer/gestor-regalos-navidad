@@ -1,0 +1,1 @@
+select vault.create_secret('clave-de-prueba-solo-local', 'audit_hmac_key');
